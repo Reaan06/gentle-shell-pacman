@@ -1,0 +1,111 @@
+name: Publicar
+
+# Cada hora mira si Gentle Shell sacó una release estable. Si hay una nueva,
+# arma el paquete, lo prueba en Arch, lo firma y lo sube a la release `x86_64`
+# de este repo, que es la dirección que usa pacman. No hace nada hasta que
+# crear-llave.sh haya guardado la llave.
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [PKGBUILD]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  # Sin la llave ni permiso para escribir: aquí se ejecuta código de fuera.
+  paquete:
+    if: vars.SIGNING_KEY != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      nuevo: ${{ steps.revisar.outputs.nuevo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Buscar una release nueva
+        id: revisar
+        run: |
+          # releases/latest nunca devuelve borradores ni versiones preliminares.
+          tag="$(gh api repos/Gentleman-Programming/gentle-shell-gpui/releases/latest --jq .tag_name)"
+          scripts/actualizar.sh "${tag#v}"
+          version="$(sed -n 's/^pkgver=//p' PKGBUILD)-$(sed -n 's/^pkgrel=//p' PKGBUILD)"
+          # Si GitHub no responde, el paso falla aquí en vez de publicar otra vez.
+          publicada=""
+          gh release list --json tagName --jq '.[].tagName' > releases
+          if grep -qxF x86_64 releases; then
+            gh release view x86_64 --json assets --jq '.assets[].name' > archivos
+            if grep -qxF gentle-shell.db archivos; then
+              gh release download x86_64 --pattern gentle-shell.db --dir base
+              publicada="$(tar -tzf base/gentle-shell.db)"
+            fi
+          fi
+          if grep -qxF "gentle-shell-gpui-$version/" <<< "$publicada"; then
+            echo "$version ya está publicada"
+          else
+            echo "Hay que publicar $version"
+            echo "nuevo=$version" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Construir y probar en Arch
+        if: steps.revisar.outputs.nuevo != ''
+        run: |
+          mkdir salida
+          docker run --rm -v "$PWD:/repo:ro" -v "$PWD/salida:/salida" archlinux:base-devel /repo/scripts/construir.sh
+          cp PKGBUILD salida/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.revisar.outputs.nuevo != ''
+        with:
+          name: salida
+          path: salida
+          if-no-files-found: error
+
+  publicar:
+    needs: paquete
+    if: needs.paquete.outputs.nuevo != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.paquete.outputs.nuevo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: salida
+          path: salida
+      - name: Firmar
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: scripts/firmar.sh salida
+      - name: Subir a la release que lee pacman
+        run: |
+          gh release view x86_64 > /dev/null 2>&1 ||
+            gh release create x86_64 --title "Repo de pacman" --notes "Archivos que lee pacman. Las instrucciones están en el README."
+          # La base va al final: nunca anuncia un paquete que todavía no está.
+          gh release upload x86_64 --clobber salida/*.pkg.tar.zst salida/*.pkg.tar.zst.sig
+          gh release upload x86_64 --clobber salida/gentle-shell.db salida/gentle-shell.files
+      - name: Guardar la versión en el repo
+        run: |
+          cp salida/PKGBUILD PKGBUILD
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "Gentle Shell $VERSION" PKGBUILD
+          gh auth setup-git
+          git push origin HEAD:main
