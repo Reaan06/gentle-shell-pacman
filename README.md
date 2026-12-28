@@ -11,8 +11,8 @@ Repo de pacman para Arch Linux (x86_64) con [Gentle Shell](https://github.com/Ge
    ```bash
    curl -fsSLO https://raw.githubusercontent.com/Reaan06/gentle-shell-pacman/main/gentle-shell.asc
    sudo pacman-key --add gentle-shell.asc
-   sudo pacman-key --finger HUELLA_DE_LA_LLAVE
-   sudo pacman-key --lsign-key HUELLA_DE_LA_LLAVE
+   sudo pacman-key --finger 9558AE104BDBC718B747C872B6E67D8D13716F7B
+   sudo pacman-key --lsign-key 9558AE104BDBC718B747C872B6E67D8D13716F7B
    ```
 
 2. Agrega el repo al final de `/etc/pacman.conf`:
@@ -44,7 +44,7 @@ El botón **Actualizar** de la app no puede escribir en `/usr/bin`. Usa pacman.
 
 ```bash
 sudo pacman -Rs gentle-shell-gpui
-sudo pacman-key --delete HUELLA_DE_LA_LLAVE
+sudo pacman-key --delete 9558AE104BDBC718B747C872B6E67D8D13716F7B
 ```
 
 Borra también las tres líneas `[gentle-shell]` de `/etc/pacman.conf`.
@@ -55,6 +55,6 @@ Borra también las tres líneas `[gentle-shell]` de `/etc/pacman.conf`.
 - Antes de publicar instala el paquete en un Arch al día y comprueba que no falten bibliotecas. Si algo falla, no publica y GitHub te avisa por correo.
 - Para cambiar la receta sin que haya versión nueva, edita `PKGBUILD` y sube `pkgrel`.
 - GitHub apaga las tareas programadas de un repo público tras 60 días sin actividad. Cada versión nueva deja un commit. Si Gentle Shell pasa más de 60 días sin release, vuelve a encenderla en **Actions → Publicar → Enable workflow**.
-- Si la llave se filtra: borra `~/.local/share/gentle-shell-pacman`, pon `HUELLA_DE_LA_LLAVE` en este README donde está la huella, corre `crear-llave.sh`, sube `pkgrel` y avisa a quienes lo usan, porque tendrán que agregar la llave nueva.
+- Si la llave se filtra: borra `~/.local/share/gentle-shell-pacman`, pon `9558AE104BDBC718B747C872B6E67D8D13716F7B` en este README donde está la huella, corre `crear-llave.sh`, sube `pkgrel` y avisa a quienes lo usan, porque tendrán que agregar la llave nueva.
 
 La app y su licencia MIT son de Gentleman Programming y sus colaboradores.
