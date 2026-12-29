@@ -1,13 +1,14 @@
 name: Publicar
 
-# Cada hora mira si Gentle Shell sacó una release estable. Si hay una nueva,
+# Varias veces al día mira si Gentle Shell sacó una release estable (GitHub se
+# salta muchas de las corridas programadas en cron). Si hay una nueva,
 # arma el paquete, lo prueba en Arch, lo firma y lo sube a la release `x86_64`
 # de este repo, que es la dirección que usa pacman. No hace nada hasta que
 # crear-llave.sh haya guardado la llave.
 
 on:
   schedule:
-    - cron: "23 * * * *"
+    - cron: "3,23,43 * * * *"
   workflow_dispatch:
   push:
     branches: [main]

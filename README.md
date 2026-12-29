@@ -51,7 +51,8 @@ Borra también las tres líneas `[gentle-shell]` de `/etc/pacman.conf`.
 
 ## Mantenerlo
 
-- [`publicar.yml`](.github/workflows/publicar.yml) revisa cada hora. Para no esperar: **Actions → Publicar → Run workflow**.
+- [`publicar.yml`](.github/workflows/publicar.yml) busca releases nuevas varias veces al día. GitHub se salta muchas corridas programadas, así que puede tardar horas. Para no esperar: **Actions → Publicar → Run workflow**.
+- [`aur.yml`](.github/workflows/aur.yml) hace lo mismo con el paquete de AUR, cuya receta está en [`aur/PKGBUILD`](aur/PKGBUILD) y compila el código de la release. Necesita el secreto `AUR_SSH_PRIVATE_KEY`.
 - Antes de publicar instala el paquete en un Arch al día y comprueba que no falten bibliotecas. Si algo falla, no publica y GitHub te avisa por correo.
 - Para cambiar la receta sin que haya versión nueva, edita `PKGBUILD` y sube `pkgrel`.
 - GitHub apaga las tareas programadas de un repo público tras 60 días sin actividad. Cada versión nueva deja un commit. Si Gentle Shell pasa más de 60 días sin release, vuelve a encenderla en **Actions → Publicar → Enable workflow**.

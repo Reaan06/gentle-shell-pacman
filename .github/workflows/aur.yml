@@ -1,0 +1,102 @@
+name: Publicar en AUR
+
+# Compila la última release estable en Arch y, si pasa las pruebas, sube la
+# receta a https://aur.archlinux.org/packages/gentle-shell-gpui. Va aparte de
+# publicar.yml para que un fallo de AUR no detenga el repo de pacman.
+# Sin el secreto AUR_SSH_PRIVATE_KEY no hace nada.
+
+on:
+  schedule:
+    - cron: "13,33,53 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [aur/PKGBUILD]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aur
+  cancel-in-progress: false
+
+jobs:
+  # Sin la llave ni permiso para escribir: aquí se compila código de fuera.
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      nuevo: ${{ steps.revisar.outputs.nuevo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Buscar una release que falte en AUR
+        id: revisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAY_LLAVE: ${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}
+        run: |
+          if [[ "$HAY_LLAVE" != true ]]; then
+            echo "::notice::Falta el secreto AUR_SSH_PRIVATE_KEY: no se publica en AUR"
+            exit 0
+          fi
+          # releases/latest nunca devuelve borradores ni versiones preliminares.
+          tag="$(gh api repos/Gentleman-Programming/gentle-shell-gpui/releases/latest --jq .tag_name)"
+          scripts/actualizar-aur.sh "${tag#v}"
+          version="$(sed -n 's/^pkgver=//p' aur/PKGBUILD)-$(sed -n 's/^pkgrel=//p' aur/PKGBUILD)"
+          # Un paquete que todavía no existe se clona vacío.
+          git clone --quiet https://aur.archlinux.org/gentle-shell-gpui.git publicado
+          publicada="$(awk '$1 == "pkgver" {v = $3} $1 == "pkgrel" {r = $3} END {print v "-" r}' publicado/.SRCINFO 2> /dev/null || true)"
+          if [[ "$publicada" == "$version" ]]; then
+            echo "AUR ya tiene $version"
+          else
+            echo "Hay que publicar $version"
+            echo "nuevo=$version" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Compilar y revisar en Arch
+        if: steps.revisar.outputs.nuevo != ''
+        run: |
+          mkdir salida
+          docker run --rm -v "$PWD:/repo:ro" -v "$PWD/salida:/salida" archlinux:base-devel /repo/scripts/construir-aur.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.revisar.outputs.nuevo != ''
+        with:
+          name: receta
+          path: salida
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publicar:
+    needs: compilar
+    if: needs.compilar.outputs.nuevo != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.compilar.outputs.nuevo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: receta
+          path: receta
+      - name: Subir a AUR
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: scripts/publicar-aur.sh receta
+      - name: Guardar la versión en el repo
+        run: |
+          cp receta/PKGBUILD aur/PKGBUILD
+          git diff --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --message "AUR: Gentle Shell $VERSION" aur/PKGBUILD
+          gh auth setup-git
+          # publicar.yml puede haber subido su commit mientras esto compilaba.
+          git pull --quiet --rebase origin main
+          git push origin HEAD:main
