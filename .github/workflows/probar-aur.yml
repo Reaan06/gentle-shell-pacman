@@ -1,0 +1,20 @@
+# Solo compila y revisa la receta de AUR. No publica nada.
+name: Probar receta de AUR
+on:
+  push:
+    branches: [aur]
+    paths: [aur/PKGBUILD, scripts/construir-aur.sh, .github/workflows/probar-aur.yml]
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir salida
+          docker run --rm -v "$PWD:/repo:ro" -v "$PWD/salida:/salida" archlinux:base-devel /repo/scripts/construir-aur.sh
+          cat salida/.SRCINFO
