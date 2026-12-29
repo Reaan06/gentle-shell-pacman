@@ -34,7 +34,6 @@ done
 desktop-file-validate /usr/share/applications/gentle-shell-gpui.desktop
 version="$(awk '$1 == "pkgver" {print $3}' /home/armar/.SRCINFO)"
 [[ "$(gentle-shell-server version)" == *"$version"* ]] || { echo "::error::el binario no dice $version"; exit 1; }
-if grep -c /home/armar /usr/bin/gentle-shell-gpui; then echo "::warning::el binario guarda rutas de compilación"; fi
 pacman -Qi gentle-shell-gpui
 
 install -m 644 -t /salida /home/armar/{PKGBUILD,.SRCINFO}

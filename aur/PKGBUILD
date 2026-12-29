@@ -16,7 +16,7 @@ optdepends=('git: Git repository integration'
             'gst-plugins-good: WebM video backgrounds'
             'gst-libav: H.264 and HEVC video backgrounds'
             'xorg-xwayland: X11 integration on Wayland')
-# lto: rompe el código en C de ring. debug: multiplica el disco que pide compilar.
+# lto: da problemas con el código en C de ring. debug: pide mucho más disco al compilar.
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('6e42f77c1a282d54013f3a27af4f00d367a18275580589f5b73804e4c42eba04')
@@ -31,8 +31,6 @@ build() {
   cd "$pkgname-$pkgver"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR=target
-  # Sin esto el binario guarda las rutas de quien compila.
-  export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=$srcdir=/usr/src/$pkgname"
   cargo build --frozen --release -p gentle-shell-gpui -p gentle-shell-server
 }
 
